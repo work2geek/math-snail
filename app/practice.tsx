@@ -1,0 +1,221 @@
+import { Text, View, Pressable } from "react-native";
+import { ScreenContainer } from "@/components/screen-container";
+import { useColors } from "@/hooks/use-colors";
+import * as Haptics from "expo-haptics";
+import { Platform } from "react-native";
+import { useState, useEffect } from "react";
+import { QuestionGenerator, generateAnswerOptions } from "@/lib/game-logic";
+import { router } from "expo-router";
+
+export default function PracticeScreen() {
+  const colors = useColors();
+  const [generator] = useState(() => new QuestionGenerator());
+  const [currentQuestion, setCurrentQuestion] = useState<any>(null);
+  const [answerOptions, setAnswerOptions] = useState<number[]>([]);
+  const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
+  const [showFeedback, setShowFeedback] = useState(false);
+  const [isCorrect, setIsCorrect] = useState(false);
+  const [correctCount, setCorrectCount] = useState(0);
+  const [wrongCount, setWrongCount] = useState(0);
+  const [totalCount, setTotalCount] = useState(0);
+
+  useEffect(() => {
+    generateNewQuestion();
+  }, []);
+
+  const generateNewQuestion = () => {
+    const question = generator.generateQuestion(10);
+    setCurrentQuestion(question);
+    setAnswerOptions(generateAnswerOptions(question.answer));
+    setSelectedAnswer(null);
+    setShowFeedback(false);
+    setIsCorrect(false);
+  };
+
+  const handleAnswerPress = (answer: number) => {
+    if (showFeedback) return;
+
+    if (Platform.OS !== "web") {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+
+    setSelectedAnswer(answer);
+    const correct = answer === currentQuestion.answer;
+    setIsCorrect(correct);
+    setShowFeedback(true);
+    setTotalCount(totalCount + 1);
+
+    if (correct) {
+      setCorrectCount(correctCount + 1);
+      if (Platform.OS !== "web") {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
+    } else {
+      setWrongCount(wrongCount + 1);
+      if (Platform.OS !== "web") {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      }
+    }
+
+    // Auto advance after 1.5 seconds
+    setTimeout(() => {
+      generateNewQuestion();
+    }, 1500);
+  };
+
+  const handleBack = () => {
+    if (Platform.OS !== "web") {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    router.back();
+  };
+
+  const correctRate = totalCount > 0 ? (correctCount / totalCount) * 100 : 0;
+
+  if (!currentQuestion) {
+    return (
+      <ScreenContainer className="items-center justify-center">
+        <Text className="text-xl text-foreground">加载中...</Text>
+      </ScreenContainer>
+    );
+  }
+
+  return (
+    <ScreenContainer className="p-6">
+      <View className="flex-1">
+        {/* Header */}
+        <View className="flex-row items-center justify-between mb-6">
+          <Pressable
+            onPress={handleBack}
+            style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1 }]}
+          >
+            <Text className="text-3xl text-primary">‹</Text>
+          </Pressable>
+          <View className="flex-1 items-center">
+            <Text className="text-xl font-bold text-foreground">自由练习</Text>
+            <Text className="text-sm text-muted mt-1">随机减法练习</Text>
+          </View>
+          <View className="w-8" />
+        </View>
+
+        {/* Stats Bar */}
+        <View className="bg-surface rounded-2xl p-4 mb-6 border border-border">
+          <View className="flex-row justify-around">
+            <View className="items-center">
+              <Text className="text-2xl font-bold text-primary">
+                {correctRate.toFixed(0)}%
+              </Text>
+              <Text className="text-xs text-muted mt-1">正确率</Text>
+            </View>
+            <View className="items-center">
+              <Text className="text-2xl font-bold text-success">{correctCount}</Text>
+              <Text className="text-xs text-muted mt-1">答对</Text>
+            </View>
+            <View className="items-center">
+              <Text className="text-2xl font-bold text-error">{wrongCount}</Text>
+              <Text className="text-xs text-muted mt-1">答错</Text>
+            </View>
+            <View className="items-center">
+              <Text className="text-2xl font-bold text-foreground">{totalCount}</Text>
+              <Text className="text-xs text-muted mt-1">总计</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Question Display */}
+        <View className="flex-1 items-center justify-center gap-8">
+          <View className="bg-surface rounded-3xl p-8 w-full border border-border">
+            <Text className="text-5xl font-bold text-center text-foreground">
+              {currentQuestion.displayText}
+            </Text>
+          </View>
+
+          {/* Snail Visual */}
+          <View className="flex-row flex-wrap justify-center gap-2 px-4">
+            {Array.from({ length: currentQuestion.minuend }).map((_, i) => (
+              <Text
+                key={i}
+                className="text-4xl"
+                style={{
+                  opacity: i < currentQuestion.answer ? 1 : 0.3,
+                }}
+              >
+                🐌
+              </Text>
+            ))}
+          </View>
+
+          {/* Answer Options */}
+          <View className="w-full gap-3">
+            <Text className="text-base font-semibold text-center text-muted mb-2">
+              选择答案:
+            </Text>
+            <View className="flex-row flex-wrap justify-center gap-3">
+              {answerOptions.map((option) => {
+                const isSelected = selectedAnswer === option;
+                const showCorrect = showFeedback && option === currentQuestion.answer;
+                const showWrong = showFeedback && isSelected && !isCorrect;
+
+                return (
+                  <Pressable
+                    key={option}
+                    onPress={() => handleAnswerPress(option)}
+                    disabled={showFeedback}
+                    style={({ pressed }) => [
+                      {
+                        transform: [{ scale: pressed ? 0.95 : 1 }],
+                        opacity: showFeedback && !showCorrect && !showWrong ? 0.5 : 1,
+                      },
+                    ]}
+                  >
+                    <View
+                      className="w-20 h-20 rounded-2xl items-center justify-center border-2"
+                      style={{
+                        backgroundColor: showCorrect
+                          ? colors.success + '20'
+                          : showWrong
+                          ? colors.error + '20'
+                          : colors.surface,
+                        borderColor: showCorrect
+                          ? colors.success
+                          : showWrong
+                          ? colors.error
+                          : isSelected
+                          ? colors.primary
+                          : colors.border,
+                      }}
+                    >
+                      <Text className="text-3xl font-bold text-foreground">{option}</Text>
+                      {showCorrect && <Text className="text-xl">✓</Text>}
+                      {showWrong && <Text className="text-xl">✗</Text>}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* Feedback Message */}
+          {showFeedback && (
+            <View className="items-center">
+              {isCorrect ? (
+                <View className="items-center gap-2">
+                  <Text className="text-6xl">🎉</Text>
+                  <Text className="text-xl font-bold text-success">答对了!</Text>
+                </View>
+              ) : (
+                <View className="items-center gap-2">
+                  <Text className="text-6xl">🐌</Text>
+                  <Text className="text-xl font-bold text-error">再想想哦~</Text>
+                  <Text className="text-sm text-muted">
+                    正确答案是 {currentQuestion.answer}
+                  </Text>
+                </View>
+              )}
+            </View>
+          )}
+        </View>
+      </View>
+    </ScreenContainer>
+  );
+}

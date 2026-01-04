@@ -1,45 +1,172 @@
-import { ScrollView, Text, View, TouchableOpacity } from "react-native";
-
+import { ScrollView, Text, View, Pressable, Image } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
+import { useGame } from "@/lib/game-context";
+import { router } from "expo-router";
+import { useColors } from "@/hooks/use-colors";
+import * as Haptics from "expo-haptics";
+import { Platform } from "react-native";
 
-/**
- * Home Screen - NativeWind Example
- *
- * This template uses NativeWind (Tailwind CSS for React Native).
- * You can use familiar Tailwind classes directly in className props.
- *
- * Key patterns:
- * - Use `className` instead of `style` for most styling
- * - Theme colors: use tokens directly (bg-background, text-foreground, bg-primary, etc.); no dark: prefix needed
- * - Responsive: standard Tailwind breakpoints work on web
- * - Custom colors defined in tailwind.config.js
- */
 export default function HomeScreen() {
+  const { state } = useGame();
+  const colors = useColors();
+
+  const handlePress = (route: string) => {
+    if (Platform.OS !== "web") {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    router.push(route as any);
+  };
+
+  if (state.isLoading) {
+    return (
+      <ScreenContainer className="items-center justify-center">
+        <Text className="text-2xl font-bold text-foreground">加载中...</Text>
+      </ScreenContainer>
+    );
+  }
+
   return (
     <ScreenContainer className="p-6">
-      <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
-        <View className="flex-1 gap-8">
-          {/* Hero Section */}
-          <View className="items-center gap-2">
-            <Text className="text-4xl font-bold text-foreground">Welcome</Text>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: 20 }}>
+        <View className="flex-1 gap-6">
+          {/* Header */}
+          <View className="items-center gap-2 pt-4">
+            <Text className="text-4xl font-bold text-foreground">数学小蜗牛</Text>
             <Text className="text-base text-muted text-center">
-              Edit app/(tabs)/index.tsx to get started
+              和可爱的蜗牛一起学习减法吧！
             </Text>
           </View>
 
-          {/* Example Card */}
-          <View className="w-full max-w-sm self-center bg-surface rounded-2xl p-6 shadow-sm border border-border">
-            <Text className="text-lg font-semibold text-foreground mb-2">NativeWind Ready</Text>
-            <Text className="text-sm text-muted leading-relaxed">
-              Use Tailwind CSS classes directly in your React Native components.
+          {/* Snail Character */}
+          <View className="items-center py-8">
+            <View className="w-32 h-32 rounded-full items-center justify-center" style={{ backgroundColor: colors.primary }}>
+              <Text className="text-7xl">🐌</Text>
+            </View>
+            <Text className="text-lg font-semibold text-foreground mt-4">
+              已解锁 {state.achievements.snails.filter(s => s.unlocked).length} 只蜗牛
             </Text>
           </View>
 
-          {/* Example Button */}
-          <View className="items-center">
-            <TouchableOpacity className="bg-primary px-6 py-3 rounded-full active:opacity-80">
-              <Text className="text-background font-semibold">Get Started</Text>
-            </TouchableOpacity>
+          {/* Menu Cards */}
+          <View className="gap-4">
+            {/* Learning Mode */}
+            <Pressable
+              onPress={() => handlePress("/learning")}
+              style={({ pressed }) => [
+                {
+                  transform: [{ scale: pressed ? 0.97 : 1 }],
+                  opacity: pressed ? 0.9 : 1,
+                },
+              ]}
+            >
+              <View className="bg-surface rounded-3xl p-6 shadow-sm border border-border">
+                <View className="flex-row items-center gap-4">
+                  <View className="w-16 h-16 rounded-2xl items-center justify-center" style={{ backgroundColor: colors.primary + '20' }}>
+                    <Text className="text-4xl">📚</Text>
+                  </View>
+                  <View className="flex-1">
+                    <Text className="text-xl font-bold text-foreground">学习模式</Text>
+                    <Text className="text-sm text-muted mt-1">分阶段学习减法运算</Text>
+                  </View>
+                  <Text className="text-2xl text-muted">›</Text>
+                </View>
+              </View>
+            </Pressable>
+
+            {/* Free Practice */}
+            <Pressable
+              onPress={() => handlePress("/practice")}
+              style={({ pressed }) => [
+                {
+                  transform: [{ scale: pressed ? 0.97 : 1 }],
+                  opacity: pressed ? 0.9 : 1,
+                },
+              ]}
+            >
+              <View className="bg-surface rounded-3xl p-6 shadow-sm border border-border">
+                <View className="flex-row items-center gap-4">
+                  <View className="w-16 h-16 rounded-2xl items-center justify-center" style={{ backgroundColor: '#4ECDC4' + '20' }}>
+                    <Text className="text-4xl">✏️</Text>
+                  </View>
+                  <View className="flex-1">
+                    <Text className="text-xl font-bold text-foreground">自由练习</Text>
+                    <Text className="text-sm text-muted mt-1">随机练习减法题目</Text>
+                  </View>
+                  <Text className="text-2xl text-muted">›</Text>
+                </View>
+              </View>
+            </Pressable>
+
+            {/* Achievement Wall */}
+            <Pressable
+              onPress={() => handlePress("/achievements")}
+              style={({ pressed }) => [
+                {
+                  transform: [{ scale: pressed ? 0.97 : 1 }],
+                  opacity: pressed ? 0.9 : 1,
+                },
+              ]}
+            >
+              <View className="bg-surface rounded-3xl p-6 shadow-sm border border-border">
+                <View className="flex-row items-center gap-4">
+                  <View className="w-16 h-16 rounded-2xl items-center justify-center" style={{ backgroundColor: '#FFE66D' + '20' }}>
+                    <Text className="text-4xl">🏆</Text>
+                  </View>
+                  <View className="flex-1">
+                    <Text className="text-xl font-bold text-foreground">成就墙</Text>
+                    <Text className="text-sm text-muted mt-1">查看蜗牛收藏和勋章</Text>
+                  </View>
+                  <Text className="text-2xl text-muted">›</Text>
+                </View>
+              </View>
+            </Pressable>
+
+            {/* Parent Dashboard */}
+            <Pressable
+              onPress={() => handlePress("/parent")}
+              style={({ pressed }) => [
+                {
+                  transform: [{ scale: pressed ? 0.97 : 1 }],
+                  opacity: pressed ? 0.9 : 1,
+                },
+              ]}
+            >
+              <View className="bg-surface rounded-3xl p-6 shadow-sm border border-border">
+                <View className="flex-row items-center gap-4">
+                  <View className="w-16 h-16 rounded-2xl items-center justify-center" style={{ backgroundColor: '#C7CEEA' + '20' }}>
+                    <Text className="text-4xl">👨‍👩‍👧</Text>
+                  </View>
+                  <View className="flex-1">
+                    <Text className="text-xl font-bold text-foreground">家长监控</Text>
+                    <Text className="text-sm text-muted mt-1">查看学习报告和设置</Text>
+                  </View>
+                  <Text className="text-2xl text-muted">›</Text>
+                </View>
+              </View>
+            </Pressable>
+          </View>
+
+          {/* Stats Summary */}
+          <View className="bg-surface rounded-2xl p-6 border border-border mt-2">
+            <Text className="text-lg font-semibold text-foreground mb-4">学习统计</Text>
+            <View className="flex-row justify-around">
+              <View className="items-center">
+                <Text className="text-3xl font-bold text-primary">{state.totalCorrectAnswers}</Text>
+                <Text className="text-sm text-muted mt-1">答对题数</Text>
+              </View>
+              <View className="items-center">
+                <Text className="text-3xl font-bold text-primary">
+                  {state.achievements.badges.filter(b => b.unlocked).length}
+                </Text>
+                <Text className="text-sm text-muted mt-1">获得勋章</Text>
+              </View>
+              <View className="items-center">
+                <Text className="text-3xl font-bold text-primary">
+                  {state.userProgress.filter(p => p.completed).length}
+                </Text>
+                <Text className="text-sm text-muted mt-1">完成关卡</Text>
+              </View>
+            </View>
           </View>
         </View>
       </ScrollView>
