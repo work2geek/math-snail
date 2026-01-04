@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useReducer, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useReducer, useEffect, ReactNode, useRef } from 'react';
+import { AppState, AppStateStatus } from 'react-native';
 import { storage, UserProgress, Achievement, Badge, AppSettings } from './storage';
 import { Question, QuestionGenerator, validateAnswer, checkAchievements, checkSnailUnlock } from './game-logic';
 
@@ -179,6 +180,20 @@ export function GameProvider({ children }: { children: ReactNode }) {
   // Load game data on mount
   useEffect(() => {
     loadGameData();
+  }, []);
+
+  // Reload data when app comes back from background
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
+      if (nextAppState === 'active') {
+        // App has come to the foreground, reload data
+        loadGameData();
+      }
+    });
+
+    return () => {
+      subscription.remove();
+    };
   }, []);
 
   const loadGameData = async () => {

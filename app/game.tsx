@@ -67,10 +67,7 @@ export default function GameScreen() {
     // Update game state
     await actions.submitAnswer(answer);
 
-    // Auto advance after 1.5 seconds
-    setTimeout(() => {
-      handleNextQuestion();
-    }, 1500);
+    // Don't auto advance - wait for user to click next button
   };
 
   const handleNextQuestion = () => {
@@ -231,9 +228,9 @@ export default function GameScreen() {
             </View>
           </View>
 
-          {/* Feedback Message */}
+          {/* Feedback Message and Next Button */}
           {showFeedback && (
-            <View className="items-center">
+            <View className="items-center gap-4">
               {isCorrect ? (
                 <View className="items-center gap-2">
                   <Text className="text-6xl">🎉</Text>
@@ -248,6 +245,26 @@ export default function GameScreen() {
                   </Text>
                 </View>
               )}
+              
+              {/* Next Button */}
+              <Pressable
+                onPress={handleNextQuestion}
+                style={({ pressed }) => [
+                  {
+                    transform: [{ scale: pressed ? 0.97 : 1 }],
+                    opacity: pressed ? 0.9 : 1,
+                  },
+                ]}
+              >
+                <View
+                  className="rounded-full px-8 py-4 items-center"
+                  style={{ backgroundColor: colors.primary }}
+                >
+                  <Text className="text-lg font-bold text-white">
+                    {questionIndex + 1 >= questions.length ? '完成关卡' : '下一题'}
+                  </Text>
+                </View>
+              </Pressable>
             </View>
           )}
         </View>

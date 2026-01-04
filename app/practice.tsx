@@ -57,10 +57,7 @@ export default function PracticeScreen() {
       }
     }
 
-    // Auto advance after 1.5 seconds
-    setTimeout(() => {
-      generateNewQuestion();
-    }, 1500);
+    // Don't auto advance - wait for user to click next button
   };
 
   const handleBack = () => {
@@ -195,9 +192,9 @@ export default function PracticeScreen() {
             </View>
           </View>
 
-          {/* Feedback Message */}
+          {/* Feedback Message and Next Button */}
           {showFeedback && (
-            <View className="items-center">
+            <View className="items-center gap-4">
               {isCorrect ? (
                 <View className="items-center gap-2">
                   <Text className="text-6xl">🎉</Text>
@@ -212,6 +209,24 @@ export default function PracticeScreen() {
                   </Text>
                 </View>
               )}
+              
+              {/* Next Button */}
+              <Pressable
+                onPress={generateNewQuestion}
+                style={({ pressed }) => [
+                  {
+                    transform: [{ scale: pressed ? 0.97 : 1 }],
+                    opacity: pressed ? 0.9 : 1,
+                  },
+                ]}
+              >
+                <View
+                  className="rounded-full px-8 py-4 items-center"
+                  style={{ backgroundColor: colors.primary }}
+                >
+                  <Text className="text-lg font-bold text-white">下一题</Text>
+                </View>
+              </Pressable>
             </View>
           )}
         </View>
