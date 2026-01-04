@@ -1,9 +1,9 @@
-import { Text, View, Pressable } from "react-native";
+import { Text, View, Pressable, ScrollView } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import * as Haptics from "expo-haptics";
 import { Platform } from "react-native";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { QuestionGenerator, generateAnswerOptions } from "@/lib/game-logic";
 import { router } from "expo-router";
 
@@ -18,58 +18,88 @@ export default function PracticeScreen() {
   const [correctCount, setCorrectCount] = useState(0);
   const [wrongCount, setWrongCount] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
+  const [isInitialized, setIsInitialized] = useState(false);
 
+  // Initialize first question
   useEffect(() => {
-    generateNewQuestion();
+    if (!isInitialized) {
+      try {
+        const question = generator.generateQuestion(10);
+        setCurrentQuestion(question);
+        setAnswerOptions(generateAnswerOptions(question.answer));
+        setIsInitialized(true);
+      } catch (error) {
+        console.error('Error initializing question:', error);
+      }
+    }
+  }, [isInitialized, generator]);
+
+  const generateNewQuestion = useCallback(() => {
+    try {
+      const question = generator.generateQuestion(10);
+      setCurrentQuestion(question);
+      setAnswerOptions(generateAnswerOptions(question.answer));
+      setSelectedAnswer(null);
+      setShowFeedback(false);
+      setIsCorrect(false);
+    } catch (error) {
+      console.error('Error generating new question:', error);
+    }
+  }, [generator]);
+
+  const handleAnswerPress = useCallback((answer: number) => {
+    if (showFeedback || !currentQuestion) return;
+
+    try {
+      if (Platform.OS !== "web") {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      }
+
+      const correct = answer === currentQuestion.answer;
+      setSelectedAnswer(answer);
+      setIsCorrect(correct);
+      setShowFeedback(true);
+      setTotalCount(prev => prev + 1);
+
+      if (correct) {
+        setCorrectCount(prev => prev + 1);
+        if (Platform.OS !== "web") {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        }
+      } else {
+        setWrongCount(prev => prev + 1);
+        if (Platform.OS !== "web") {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        }
+      }
+    } catch (error) {
+      console.error('Error handling answer:', error);
+    }
+  }, [showFeedback, currentQuestion]);
+
+  const handleNextQuestion = useCallback(() => {
+    try {
+      generateNewQuestion();
+    } catch (error) {
+      console.error('Error moving to next question:', error);
+    }
+  }, [generateNewQuestion]);
+
+  const handleBack = useCallback(() => {
+    try {
+      if (Platform.OS !== "web") {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      }
+      router.back();
+    } catch (error) {
+      console.error('Error exiting practice:', error);
+      router.back();
+    }
   }, []);
-
-  const generateNewQuestion = () => {
-    const question = generator.generateQuestion(10);
-    setCurrentQuestion(question);
-    setAnswerOptions(generateAnswerOptions(question.answer));
-    setSelectedAnswer(null);
-    setShowFeedback(false);
-    setIsCorrect(false);
-  };
-
-  const handleAnswerPress = (answer: number) => {
-    if (showFeedback) return;
-
-    if (Platform.OS !== "web") {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-
-    setSelectedAnswer(answer);
-    const correct = answer === currentQuestion.answer;
-    setIsCorrect(correct);
-    setShowFeedback(true);
-    setTotalCount(totalCount + 1);
-
-    if (correct) {
-      setCorrectCount(correctCount + 1);
-      if (Platform.OS !== "web") {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      }
-    } else {
-      setWrongCount(wrongCount + 1);
-      if (Platform.OS !== "web") {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      }
-    }
-
-    // Don't auto advance - wait for user to click next button
-  };
-
-  const handleBack = () => {
-    if (Platform.OS !== "web") {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-    router.back();
-  };
 
   const correctRate = totalCount > 0 ? (correctCount / totalCount) * 100 : 0;
 
-  if (!currentQuestion) {
+  if (!currentQuestion || !isInitialized) {
     return (
       <ScreenContainer className="items-center justify-center">
         <Text className="text-xl text-foreground">加载中...</Text>
@@ -78,12 +108,13 @@ export default function PracticeScreen() {
   }
 
   return (
-    <ScreenContainer className="p-6">
+    <ScreenContainer className="p-6" edges={["top", "left", "right", "bottom"]}>
       <View className="flex-1">
         {/* Header */}
         <View className="flex-row items-center justify-between mb-6">
           <Pressable
             onPress={handleBack}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1 }]}
           >
             <Text className="text-3xl text-primary">‹</Text>
@@ -119,117 +150,126 @@ export default function PracticeScreen() {
           </View>
         </View>
 
-        {/* Question Display */}
-        <View className="flex-1 items-center justify-center gap-8">
-          <View className="bg-surface rounded-3xl p-8 w-full border border-border">
-            <Text className="text-5xl font-bold text-center text-foreground">
-              {currentQuestion.displayText}
-            </Text>
-          </View>
-
-          {/* Snail Visual */}
-          <View className="flex-row flex-wrap justify-center gap-2 px-4">
-            {Array.from({ length: currentQuestion.minuend }).map((_, i) => (
-              <Text
-                key={i}
-                className="text-4xl"
-                style={{
-                  opacity: i < currentQuestion.answer ? 1 : 0.3,
-                }}
-              >
-                🐌
+        {/* Main Content */}
+        <ScrollView 
+          contentContainerStyle={{ flexGrow: 1 }}
+          scrollEnabled={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View className="flex-1 items-center justify-center gap-8">
+            {/* Question Display */}
+            <View className="bg-surface rounded-3xl p-8 w-full border border-border">
+              <Text className="text-5xl font-bold text-center text-foreground">
+                {currentQuestion.displayText}
               </Text>
-            ))}
-          </View>
-
-          {/* Answer Options */}
-          <View className="w-full gap-3">
-            <Text className="text-base font-semibold text-center text-muted mb-2">
-              选择答案:
-            </Text>
-            <View className="flex-row flex-wrap justify-center gap-3">
-              {answerOptions.map((option) => {
-                const isSelected = selectedAnswer === option;
-                const showCorrect = showFeedback && option === currentQuestion.answer;
-                const showWrong = showFeedback && isSelected && !isCorrect;
-
-                return (
-                  <Pressable
-                    key={option}
-                    onPress={() => handleAnswerPress(option)}
-                    disabled={showFeedback}
-                    style={({ pressed }) => [
-                      {
-                        transform: [{ scale: pressed ? 0.95 : 1 }],
-                        opacity: showFeedback && !showCorrect && !showWrong ? 0.5 : 1,
-                      },
-                    ]}
-                  >
-                    <View
-                      className="w-20 h-20 rounded-2xl items-center justify-center border-2"
-                      style={{
-                        backgroundColor: showCorrect
-                          ? colors.success + '20'
-                          : showWrong
-                          ? colors.error + '20'
-                          : colors.surface,
-                        borderColor: showCorrect
-                          ? colors.success
-                          : showWrong
-                          ? colors.error
-                          : isSelected
-                          ? colors.primary
-                          : colors.border,
-                      }}
-                    >
-                      <Text className="text-3xl font-bold text-foreground">{option}</Text>
-                      {showCorrect && <Text className="text-xl">✓</Text>}
-                      {showWrong && <Text className="text-xl">✗</Text>}
-                    </View>
-                  </Pressable>
-                );
-              })}
             </View>
-          </View>
 
-          {/* Feedback Message and Next Button */}
-          {showFeedback && (
-            <View className="items-center gap-4">
-              {isCorrect ? (
-                <View className="items-center gap-2">
-                  <Text className="text-6xl">🎉</Text>
-                  <Text className="text-xl font-bold text-success">答对了!</Text>
-                </View>
-              ) : (
-                <View className="items-center gap-2">
-                  <Text className="text-6xl">🐌</Text>
-                  <Text className="text-xl font-bold text-error">再想想哦~</Text>
-                  <Text className="text-sm text-muted">
-                    正确答案是 {currentQuestion.answer}
-                  </Text>
-                </View>
-              )}
-              
-              {/* Next Button */}
-              <Pressable
-                onPress={generateNewQuestion}
-                style={({ pressed }) => [
-                  {
-                    transform: [{ scale: pressed ? 0.97 : 1 }],
-                    opacity: pressed ? 0.9 : 1,
-                  },
-                ]}
-              >
-                <View
-                  className="rounded-full px-8 py-4 items-center"
-                  style={{ backgroundColor: colors.primary }}
+            {/* Snail Visual */}
+            <View className="flex-row flex-wrap justify-center gap-2 px-4">
+              {Array.from({ length: currentQuestion.minuend }).map((_, i) => (
+                <Text
+                  key={i}
+                  className="text-4xl"
+                  style={{
+                    opacity: i < currentQuestion.answer ? 1 : 0.3,
+                  }}
                 >
-                  <Text className="text-lg font-bold text-white">下一题</Text>
-                </View>
-              </Pressable>
+                  🐌
+                </Text>
+              ))}
             </View>
-          )}
-        </View>
+
+            {/* Answer Options */}
+            <View className="w-full gap-3">
+              <Text className="text-base font-semibold text-center text-muted mb-2">
+                选择答案:
+              </Text>
+              <View className="flex-row flex-wrap justify-center gap-3">
+                {answerOptions.map((option) => {
+                  const isSelected = selectedAnswer === option;
+                  const showCorrect = showFeedback && option === currentQuestion.answer;
+                  const showWrong = showFeedback && isSelected && !isCorrect;
+
+                  return (
+                    <Pressable
+                      key={option}
+                      onPress={() => handleAnswerPress(option)}
+                      disabled={showFeedback}
+                      hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
+                      style={({ pressed }) => [
+                        {
+                          transform: [{ scale: pressed && !showFeedback ? 0.95 : 1 }],
+                          opacity: showFeedback && !showCorrect && !showWrong ? 0.5 : 1,
+                        },
+                      ]}
+                    >
+                      <View
+                        className="w-20 h-20 rounded-2xl items-center justify-center border-2"
+                        style={{
+                          backgroundColor: showCorrect
+                            ? colors.success + '20'
+                            : showWrong
+                            ? colors.error + '20'
+                            : colors.surface,
+                          borderColor: showCorrect
+                            ? colors.success
+                            : showWrong
+                            ? colors.error
+                            : isSelected
+                            ? colors.primary
+                            : colors.border,
+                        }}
+                      >
+                        <Text className="text-3xl font-bold text-foreground">{option}</Text>
+                        {showCorrect && <Text className="text-xl">✓</Text>}
+                        {showWrong && <Text className="text-xl">✗</Text>}
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Feedback Message and Next Button */}
+            {showFeedback && (
+              <View className="items-center gap-6 w-full">
+                {isCorrect ? (
+                  <View className="items-center gap-2">
+                    <Text className="text-6xl">🎉</Text>
+                    <Text className="text-xl font-bold text-success">答对了!</Text>
+                  </View>
+                ) : (
+                  <View className="items-center gap-2">
+                    <Text className="text-6xl">🐌</Text>
+                    <Text className="text-xl font-bold text-error">再想想哦~</Text>
+                    <Text className="text-sm text-muted">
+                      正确答案是 {currentQuestion.answer}
+                    </Text>
+                  </View>
+                )}
+                
+                {/* Next Button */}
+                <Pressable
+                  onPress={handleNextQuestion}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  style={({ pressed }) => [
+                    {
+                      transform: [{ scale: pressed ? 0.97 : 1 }],
+                      opacity: pressed ? 0.9 : 1,
+                    },
+                  ]}
+                >
+                  <View
+                    className="rounded-full px-8 py-4 items-center min-w-[160px]"
+                    style={{ backgroundColor: colors.primary }}
+                  >
+                    <Text className="text-lg font-bold text-white">下一题</Text>
+                  </View>
+                </Pressable>
+              </View>
+            )}
+          </View>
+        </ScrollView>
       </View>
     </ScreenContainer>
   );
