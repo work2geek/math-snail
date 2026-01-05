@@ -1,11 +1,64 @@
 import { Text, View, Pressable, ScrollView } from "react-native";
+import { memo } from "react";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import * as Haptics from "expo-haptics";
 import { Platform } from "react-native";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { performanceUtils } from "@/lib/performance-config";
 import { QuestionGenerator, generateAnswerOptions } from "@/lib/game-logic";
 import { router } from "expo-router";
+
+// 优化的答案选项组件
+const AnswerOption = memo(({ 
+  option, 
+  isSelected, 
+  showCorrect, 
+  showWrong, 
+  colors, 
+  onPress, 
+  disabled 
+}: any) => {
+  const backgroundColor = showCorrect
+    ? colors.success + '20'
+    : showWrong
+    ? colors.error + '20'
+    : colors.surface;
+
+  const borderColor = showCorrect
+    ? colors.success
+    : showWrong
+    ? colors.error
+    : isSelected
+    ? colors.primary
+    : colors.border;
+
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
+      style={({ pressed }) => [{
+        transform: [{ scale: pressed && !disabled ? 0.95 : 1 }],
+        opacity: disabled && !showCorrect && !showWrong ? 0.5 : 1,
+      }]}
+    >
+      <View
+        className="w-20 h-20 rounded-2xl items-center justify-center border-2"
+        style={{
+          backgroundColor,
+          borderColor,
+        }}
+      >
+        <Text className="text-3xl font-bold text-foreground">{option}</Text>
+        {showCorrect && <Text className="text-xl">✓</Text>}
+        {showWrong && <Text className="text-xl">✗</Text>}
+      </View>
+    </Pressable>
+  );
+});
+
+AnswerOption.displayName = 'AnswerOption';
 
 export default function PracticeScreen() {
   const colors = useColors();
@@ -79,7 +132,9 @@ export default function PracticeScreen() {
 
   const handleNextQuestion = useCallback(() => {
     try {
-      generateNewQuestion();
+      performanceUtils.scheduleCallback(() => {
+        generateNewQuestion();
+      }, 50);
     } catch (error) {
       console.error('Error moving to next question:', error);
     }
@@ -90,14 +145,19 @@ export default function PracticeScreen() {
       if (Platform.OS !== "web") {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       }
-      router.back();
+      performanceUtils.scheduleCallback(() => {
+        router.back();
+      }, 50);
     } catch (error) {
       console.error('Error exiting practice:', error);
       router.back();
     }
   }, []);
 
-  const correctRate = totalCount > 0 ? (correctCount / totalCount) * 100 : 0;
+  const correctRate = useMemo(() => 
+    totalCount > 0 ? (correctCount / totalCount) * 100 : 0,
+    [correctCount, totalCount]
+  );
 
   if (!currentQuestion || !isInitialized) {
     return (
@@ -155,6 +215,8 @@ export default function PracticeScreen() {
           contentContainerStyle={{ flexGrow: 1 }}
           scrollEnabled={false}
           keyboardShouldPersistTaps="handled"
+          removeClippedSubviews={true}
+          scrollEventThrottle={16}
         >
           <View className="flex-1 items-center justify-center gap-8">
             {/* Question Display */}
@@ -191,40 +253,16 @@ export default function PracticeScreen() {
                   const showWrong = showFeedback && isSelected && !isCorrect;
 
                   return (
-                    <Pressable
+                    <AnswerOption
                       key={option}
+                      option={option}
+                      isSelected={isSelected}
+                      showCorrect={showCorrect}
+                      showWrong={showWrong}
+                      colors={colors}
                       onPress={() => handleAnswerPress(option)}
                       disabled={showFeedback}
-                      hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
-                      style={({ pressed }) => [
-                        {
-                          transform: [{ scale: pressed && !showFeedback ? 0.95 : 1 }],
-                          opacity: showFeedback && !showCorrect && !showWrong ? 0.5 : 1,
-                        },
-                      ]}
-                    >
-                      <View
-                        className="w-20 h-20 rounded-2xl items-center justify-center border-2"
-                        style={{
-                          backgroundColor: showCorrect
-                            ? colors.success + '20'
-                            : showWrong
-                            ? colors.error + '20'
-                            : colors.surface,
-                          borderColor: showCorrect
-                            ? colors.success
-                            : showWrong
-                            ? colors.error
-                            : isSelected
-                            ? colors.primary
-                            : colors.border,
-                        }}
-                      >
-                        <Text className="text-3xl font-bold text-foreground">{option}</Text>
-                        {showCorrect && <Text className="text-xl">✓</Text>}
-                        {showWrong && <Text className="text-xl">✗</Text>}
-                      </View>
-                    </Pressable>
+                    />
                   );
                 })}
               </View>
