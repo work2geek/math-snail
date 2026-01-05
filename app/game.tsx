@@ -6,9 +6,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useColors } from "@/hooks/use-colors";
 import * as Haptics from "expo-haptics";
 import { Platform } from "react-native";
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { QuestionGenerator, getLevelMaxNumber, generateAnswerOptions, STAGES } from "@/lib/game-logic";
-import { performanceUtils } from "@/lib/performance-config";
 
 // 优化的答案选项组件 - 使用memo避免不必要重新渲染
 const AnswerOption = memo(({ 
@@ -78,7 +77,8 @@ const FeedbackSection = memo(({
   onNextQuestion, 
   questionIndex, 
   questionsLength, 
-  colors 
+  colors,
+  isLoading 
 }: any) => {
   return (
     <View className="items-center gap-6 w-full">
@@ -99,11 +99,12 @@ const FeedbackSection = memo(({
       
       <Pressable
         onPress={onNextQuestion}
+        disabled={isLoading}
         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         style={({ pressed }) => [
           {
-            transform: [{ scale: pressed ? 0.97 : 1 }],
-            opacity: pressed ? 0.9 : 1,
+            transform: [{ scale: pressed && !isLoading ? 0.97 : 1 }],
+            opacity: isLoading ? 0.6 : pressed ? 0.9 : 1,
           },
         ]}
       >
@@ -112,7 +113,7 @@ const FeedbackSection = memo(({
           style={{ backgroundColor: colors.primary }}
         >
           <Text className="text-lg font-bold text-white">
-            {questionIndex + 1 >= questionsLength ? '完成关卡' : '下一题'}
+            {isLoading ? '加载中...' : (questionIndex + 1 >= questionsLength ? '完成关卡' : '下一题')}
           </Text>
         </View>
       </Pressable>
@@ -141,6 +142,10 @@ export default function GameScreen() {
   const [wrongCount, setWrongCount] = useState(0);
   const [isInitialized, setIsInitialized] = useState(false);
   const [questionCount, setQuestionCount] = useState(0);
+  const [isTransitioning, setIsTransitioning] = useState(false);
+
+  // 使用ref追踪是否正在处理导航,避免重复触发
+  const isNavigatingRef = useRef(false);
 
   // 使用useMemo优化舞台和关卡查询 - 避免每次渲染都重新计算
   const stage = useMemo(() => STAGES.find(s => s.id === stageId), [stageId]);
@@ -171,7 +176,7 @@ export default function GameScreen() {
   }, [stage, level, stageId, levelId, isInitialized]);
 
   const handleAnswerPress = useCallback((answer: number) => {
-    if (showFeedback || !currentQuestion) return;
+    if (showFeedback || !currentQuestion || isTransitioning) return;
 
     try {
       if (Platform.OS !== "web") {
@@ -195,70 +200,91 @@ export default function GameScreen() {
         }
       }
 
-      // 异步更新游戏状态 - 避免阻塞UI线程
-      performanceUtils.scheduleCallback(async () => {
-        await actions.submitAnswer(answer);
-      }, 50);
+      // 同步更新游戏状态 - 不使用异步避免卡顿
+      try {
+        actions.submitAnswer(answer).catch(err => {
+          console.error('Error submitting answer:', err);
+        });
+      } catch (error) {
+        console.error('Error in submitAnswer:', error);
+      }
     } catch (error) {
       console.error('Error handling answer:', error);
     }
-  }, [showFeedback, currentQuestion, actions]);
+  }, [showFeedback, currentQuestion, isTransitioning, actions]);
 
-  const handleNextQuestion = useCallback(async () => {
+  const handleNextQuestion = useCallback(() => {
+    // 防止重复触发
+    if (isTransitioning || isNavigatingRef.current) {
+      console.warn('Already transitioning, ignoring click');
+      return;
+    }
+
     try {
+      setIsTransitioning(true);
       const nextIndex = questionIndex + 1;
 
       if (nextIndex >= questions.length) {
-        // 关卡完成
-        await actions.completeLevel();
+        // 关卡完成 - 标记为正在导航
+        isNavigatingRef.current = true;
         
-        if (Platform.OS !== "web") {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        }
+        try {
+          actions.completeLevel().then(() => {
+            if (Platform.OS !== "web") {
+              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            }
 
-        // 延迟导航以避免卡顿
-        performanceUtils.scheduleCallback(() => {
-          router.push({
-            pathname: "/result",
-            params: {
-              correctCount: correctCount + (isCorrect ? 1 : 0),
-              wrongCount: wrongCount + (!isCorrect ? 1 : 0),
-              totalCount: questions.length,
-              stageId,
-              levelId,
-            },
+            // 直接导航,不使用延迟
+            router.push({
+              pathname: "/result",
+              params: {
+                correctCount: correctCount + (isCorrect ? 1 : 0),
+                wrongCount: wrongCount + (!isCorrect ? 1 : 0),
+                totalCount: questions.length,
+                stageId,
+                levelId,
+              },
+            });
+          }).catch(err => {
+            console.error('Error completing level:', err);
+            isNavigatingRef.current = false;
+            setIsTransitioning(false);
           });
-        }, 200);
+        } catch (error) {
+          console.error('Error in completeLevel:', error);
+          isNavigatingRef.current = false;
+          setIsTransitioning(false);
+        }
       } else {
-        // 移到下一题 - 使用scheduleCallback避免卡顿
-        performanceUtils.scheduleCallback(() => {
-          setQuestionIndex(nextIndex);
-          setCurrentQuestion(questions[nextIndex]);
-          setAnswerOptions(generateAnswerOptions(questions[nextIndex].answer));
-          setSelectedAnswer(null);
-          setShowFeedback(false);
-          setIsCorrect(false);
-        }, 50);
+        // 移到下一题 - 直接更新状态
+        setQuestionIndex(nextIndex);
+        setCurrentQuestion(questions[nextIndex]);
+        setAnswerOptions(generateAnswerOptions(questions[nextIndex].answer));
+        setSelectedAnswer(null);
+        setShowFeedback(false);
+        setIsCorrect(false);
+        setIsTransitioning(false);
       }
     } catch (error) {
       console.error('Error moving to next question:', error);
+      setIsTransitioning(false);
     }
-  }, [questionIndex, questions.length, correctCount, wrongCount, isCorrect, actions, stageId, levelId]);
+  }, [questionIndex, questions.length, correctCount, wrongCount, isCorrect, actions, stageId, levelId, isTransitioning]);
 
   const handleBack = useCallback(() => {
+    // 防止在导航时点击返回
+    if (isNavigatingRef.current || isTransitioning) return;
+
     try {
       if (Platform.OS !== "web") {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       }
-      // 使用延迟导航避免卡顿
-      performanceUtils.scheduleCallback(() => {
-        router.back();
-      }, 50);
+      router.back();
     } catch (error) {
       console.error('Error exiting game:', error);
       router.back();
     }
-  }, []);
+  }, [isTransitioning]);
 
   if (!currentQuestion || !stage || !level || !isInitialized) {
     return (
@@ -279,8 +305,9 @@ export default function GameScreen() {
         <View className="flex-row items-center justify-between mb-4">
           <Pressable
             onPress={handleBack}
+            disabled={isTransitioning}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1 }]}
+            style={({ pressed }) => [{ opacity: pressed && !isTransitioning ? 0.6 : 1 }]}
           >
             <Text className="text-3xl text-primary">✕</Text>
           </Pressable>
@@ -375,6 +402,7 @@ export default function GameScreen() {
                 questionIndex={questionIndex}
                 questionsLength={questions.length}
                 colors={colors}
+                isLoading={isTransitioning}
               />
             )}
           </View>

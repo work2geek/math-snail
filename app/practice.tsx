@@ -72,6 +72,7 @@ export default function PracticeScreen() {
   const [wrongCount, setWrongCount] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
   const [isInitialized, setIsInitialized] = useState(false);
+  const [isTransitioning, setIsTransitioning] = useState(false);
 
   // Initialize first question
   useEffect(() => {
@@ -131,28 +132,31 @@ export default function PracticeScreen() {
   }, [showFeedback, currentQuestion]);
 
   const handleNextQuestion = useCallback(() => {
+    if (isTransitioning) return;
+    
     try {
-      performanceUtils.scheduleCallback(() => {
-        generateNewQuestion();
-      }, 50);
+      setIsTransitioning(true);
+      generateNewQuestion();
+      setIsTransitioning(false);
     } catch (error) {
       console.error('Error moving to next question:', error);
+      setIsTransitioning(false);
     }
-  }, [generateNewQuestion]);
+  }, [isTransitioning]);
 
   const handleBack = useCallback(() => {
+    if (isTransitioning) return;
+    
     try {
       if (Platform.OS !== "web") {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       }
-      performanceUtils.scheduleCallback(() => {
-        router.back();
-      }, 50);
+      router.back();
     } catch (error) {
       console.error('Error exiting practice:', error);
       router.back();
     }
-  }, []);
+  }, [isTransitioning]);
 
   const correctRate = useMemo(() => 
     totalCount > 0 ? (correctCount / totalCount) * 100 : 0,
@@ -171,15 +175,14 @@ export default function PracticeScreen() {
     <ScreenContainer className="p-6" edges={["top", "left", "right", "bottom"]}>
       <View className="flex-1">
         {/* Header */}
-        <View className="flex-row items-center justify-between mb-6">
-          <Pressable
-            onPress={handleBack}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1 }]}
-          >
-            <Text className="text-3xl text-primary">‹</Text>
-          </Pressable>
-          <View className="flex-1 items-center">
+        <View className="flex-row items-center justify-between mb-6">      <Pressable
+        onPress={handleBack}
+        disabled={isTransitioning}
+        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        style={({ pressed }) => [{ opacity: pressed && !isTransitioning ? 0.6 : 1 }]}
+      >
+        <Text className="text-3xl text-primary">✕</Text>
+      </Pressable>        <View className="flex-1 items-center">
             <Text className="text-xl font-bold text-foreground">自由练习</Text>
             <Text className="text-sm text-muted mt-1">随机减法练习</Text>
           </View>
@@ -288,22 +291,25 @@ export default function PracticeScreen() {
                 
                 {/* Next Button */}
                 <Pressable
-                  onPress={handleNextQuestion}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  style={({ pressed }) => [
-                    {
-                      transform: [{ scale: pressed ? 0.97 : 1 }],
-                      opacity: pressed ? 0.9 : 1,
-                    },
-                  ]}
-                >
-                  <View
-                    className="rounded-full px-8 py-4 items-center min-w-[160px]"
-                    style={{ backgroundColor: colors.primary }}
-                  >
-                    <Text className="text-lg font-bold text-white">下一题</Text>
-                  </View>
-                </Pressable>
+        onPress={handleNextQuestion}
+        disabled={showFeedback || isTransitioning}
+        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        style={({ pressed }) => [
+          {
+            transform: [{ scale: pressed && !showFeedback && !isTransitioning ? 0.97 : 1 }],
+            opacity: isTransitioning ? 0.6 : pressed ? 0.9 : 1,
+          },
+        ]}
+      >
+        <View
+          className="rounded-full px-8 py-4 items-center min-w-[160px]"
+          style={{ backgroundColor: colors.primary }}
+        >
+          <Text className="text-lg font-bold text-white">
+            {isTransitioning ? '加载中...' : '下一题'}
+          </Text>
+        </View>
+      </Pressable>
               </View>
             )}
           </View>
