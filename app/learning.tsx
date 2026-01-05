@@ -1,4 +1,4 @@
-import { ScrollView, Text, View, Pressable } from "react-native";
+import { Text, View, Pressable, ScrollView } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useGame } from "@/lib/game-context";
 import { router } from "expo-router";
@@ -21,18 +21,18 @@ export default function LearningScreen() {
     });
   };
 
-  const getLevelProgress = (stageId: number, levelId: number) => {
-    const progress = state.userProgress.find(
-      p => p.stageId === stageId && p.levelId === levelId
-    );
-    return progress;
-  };
-
   const handleBack = () => {
     if (Platform.OS !== "web") {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
     router.back();
+  };
+
+  const isLevelUnlocked = (stageId: number, levelId: number) => {
+    // 当前阶段和关卡之前的都已解锁
+    if (stageId < state.userProgress.stageId) return true;
+    if (stageId === state.userProgress.stageId && levelId <= state.userProgress.levelId) return true;
+    return false;
   };
 
   return (
@@ -69,55 +69,44 @@ export default function LearningScreen() {
               {/* Levels */}
               <View className="gap-3">
                 {stage.levels.map((level) => {
-                  const progress = getLevelProgress(stage.id, level.id);
-                  const isCompleted = progress?.completed || false;
-                  const correctRate = progress?.correctRate || 0;
+                  const unlocked = isLevelUnlocked(stage.id, level.id);
+                  const isCurrentLevel =
+                    stage.id === state.userProgress.stageId &&
+                    level.id === state.userProgress.levelId;
 
                   return (
                     <Pressable
                       key={level.id}
-                      onPress={() => handleLevelPress(stage.id, level.id)}
+                      onPress={() => unlocked && handleLevelPress(stage.id, level.id)}
+                      disabled={!unlocked}
                       style={({ pressed }) => [
                         {
-                          transform: [{ scale: pressed ? 0.97 : 1 }],
-                          opacity: pressed ? 0.9 : 1,
+                          transform: [{ scale: pressed && unlocked ? 0.97 : 1 }],
+                          opacity: unlocked ? 1 : 0.5,
                         },
                       ]}
                     >
-                      <View className="bg-surface rounded-2xl p-5 border border-border">
+                      <View
+                        className="rounded-2xl p-4 border-2"
+                        style={{
+                          backgroundColor: isCurrentLevel ? colors.primary + "20" : colors.surface,
+                          borderColor: isCurrentLevel ? colors.primary : colors.border,
+                        }}
+                      >
                         <View className="flex-row items-center justify-between">
                           <View className="flex-1">
-                            <View className="flex-row items-center gap-2">
-                              <Text className="text-lg font-bold text-foreground">
-                                {level.name}
-                              </Text>
-                              {isCompleted && <Text className="text-2xl">✓</Text>}
-                            </View>
-                            <Text className="text-sm text-muted mt-1">{level.description}</Text>
-                            <Text className="text-xs text-muted mt-1">
-                              {level.questionCount} 道题目
+                            <Text className="text-lg font-bold text-foreground">
+                              {level.name}
                             </Text>
-                            {progress && (
-                              <Text className="text-xs text-success mt-1">
-                                正确率: {correctRate.toFixed(0)}%
-                              </Text>
-                            )}
+                            <Text className="text-sm text-muted mt-1">{level.description}</Text>
                           </View>
-                          <View className="items-center">
-                            {isCompleted ? (
-                              <View
-                                className="w-16 h-16 rounded-full items-center justify-center"
-                                style={{ backgroundColor: colors.success + '20' }}
-                              >
-                                <Text className="text-3xl">🌟</Text>
-                              </View>
+                          <View className="items-center gap-1">
+                            {unlocked ? (
+                              <Text className="text-2xl">
+                                {isCurrentLevel ? "▶" : "✓"}
+                              </Text>
                             ) : (
-                              <View
-                                className="w-16 h-16 rounded-full items-center justify-center"
-                                style={{ backgroundColor: colors.primary + '20' }}
-                              >
-                                <Text className="text-3xl">🐌</Text>
-                              </View>
+                              <Text className="text-2xl">🔒</Text>
                             )}
                           </View>
                         </View>
@@ -130,26 +119,33 @@ export default function LearningScreen() {
           ))}
 
           {/* Progress Summary */}
-          <View className="bg-surface rounded-2xl p-6 border border-border">
-            <Text className="text-lg font-semibold text-foreground mb-3">学习进度</Text>
-            <View className="flex-row justify-around">
-              <View className="items-center">
+          <View className="bg-surface rounded-2xl p-6 border border-border mt-4">
+            <Text className="text-lg font-bold text-foreground mb-4">学习进度</Text>
+            <View className="flex-row justify-between gap-4">
+              <View className="flex-1 items-center">
                 <Text className="text-2xl font-bold text-primary">
-                  {state.userProgress.filter(p => p.completed).length} / 9
+                  {state.userProgress.stageId}
                 </Text>
-                <Text className="text-xs text-muted mt-1">完成关卡</Text>
+                <Text className="text-xs text-muted mt-1">当前阶段</Text>
               </View>
-              <View className="items-center">
+              <View className="flex-1 items-center">
+                <Text className="text-2xl font-bold text-success">
+                  {state.userProgress.correctAnswers}
+                </Text>
+                <Text className="text-xs text-muted mt-1">答对题目</Text>
+              </View>
+              <View className="flex-1 items-center">
                 <Text className="text-2xl font-bold text-primary">
-                  {state.userProgress.length > 0
+                  {state.userProgress.questionsAnswered > 0
                     ? (
-                        state.userProgress.reduce((sum, p) => sum + p.correctRate, 0) /
-                        state.userProgress.length
+                        (state.userProgress.correctAnswers /
+                          state.userProgress.questionsAnswered) *
+                        100
                       ).toFixed(0)
                     : 0}
                   %
                 </Text>
-                <Text className="text-xs text-muted mt-1">平均正确率</Text>
+                <Text className="text-xs text-muted mt-1">正确率</Text>
               </View>
             </View>
           </View>
