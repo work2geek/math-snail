@@ -5,7 +5,7 @@
   "main": "expo-router/entry",
   "scripts": {
     "dev": "cross-env EXPO_USE_METRO_WORKSPACE_ROOT=1 npx expo start --web --port ${EXPO_PORT:-8081}",
-    "build": "echo 'Build completed'",
+    "build": "tsc server/_core/index.ts --outDir dist --module commonjs --target es2020 --esModuleInterop --skipLibCheck --forceConsistentCasingInFileNames",
     "check": "tsc --noEmit",
     "lint": "expo lint",
     "format": "prettier --write .",
